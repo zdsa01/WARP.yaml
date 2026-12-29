@@ -86,6 +86,28 @@
 - **导入 Clash**：尝试用 `clash://install-config?...` 唤起本机 Clash 客户端
 - **导入小火箭**：尝试用 `shadowrocket://add/sub://...` 唤起 Shadowrocket（小火箭）添加订阅
 
+### 3.1 其它客户端：V2Ray / Loon / Quantumult X
+
+同一个订阅地址后面加 `&target=...` 即可指定格式（不加时按客户端 UA 自动识别）：
+
+| 客户端 | 订阅地址 | 下发内容 |
+| --- | --- | --- |
+| Clash / mihomo（默认） | `https://<域名>/sub?token=<token>` | AmneziaWG + MASQUE + 落地节点（完整 YAML） |
+| Shadowrocket | `...&target=shadowrocket` | AmneziaWG + MASQUE |
+| V2Ray（v2rayN / v2rayNG / Xray 系） | `...&target=v2ray` | 纯 WireGuard（`wireguard://` Base64 订阅） |
+| Loon | `...&target=loon` | 纯 WireGuard（Loon 原生节点） |
+| Quantumult X | `...&target=qx` | 仅「链式管理」里的 SOCKS5 / HTTP(S) 代理 |
+
+注意：
+
+- V2Ray 与 Loon **不支持 AmneziaWG 混淆和 MASQUE**，只能下发纯 WireGuard 节点（端点与 AmneziaWG 相同）。纯 WireGuard 在国内部分网络会被识别 / 限速，能用 mihomo / 小火箭时优先用它们。
+- **Quantumult X 不支持 WireGuard / MASQUE / OpenVPN**，WARP 节点无法在 QX 中使用；QX 订阅只包含链式代理（直连，不经 WARP 前置）。
+- VPN Gate（OpenVPN）落地节点只在 Clash / mihomo 订阅里提供。
+
+**节点命名**：所有 WARP 节点名都带「国旗 + 中文国家名」，如 `🇺🇸 美国-AmneziaWG-1`、`🇯🇵 日本-MASQUE_H2-3`、`🇭🇰 香港-WireGuard-1`。
+WARP 是 Cloudflare anycast，出口国家由你连到的 Cloudflare 机房决定：默认取「拉订阅时请求落到的机房」所在国家；
+想固定显示某个国家，设置环境变量 `WARP_REGION`（两位国家代码，如 `US`、`JP`、`SG`、`HK`）。
+
 ### 4. 可选：换成住宅 IP 出口（🏠 落地选择）
 
 订阅里的「**🏠 落地选择**」分组默认首项是「**🚀 节点选择**」——不套任何落地，出口就是 WARP，
@@ -147,6 +169,7 @@
 | --- | --- | --- | --- |
 | `ADMIN` | ✅ **必填**（机密 / Secret） | — | 管理员密码，一切鉴权的根基。没配时所有 `/api/*` 返回 `503 未配置 ADMIN`。请用强密码，**不要**写进 `wrangler.toml` |
 | `KV` | ✅ **必需**（KV 绑定） | — | KV 命名空间，**变量名必须叫 `KV`**。存凭证与订阅 token。没绑时 `/api/*` 返回 `500 未绑定 KV 命名空间`，`/sub` 直接 404 |
+| `WARP_REGION` | 可选 | 自动 | WARP 节点名里的国家（两位代码，如 `US` / `JP` / `SG` / `HK`）。不填时按拉订阅请求落地的 Cloudflare 机房自动判断，判断不了时用 `US` |
 
 ---
 

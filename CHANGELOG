@@ -1,3 +1,10 @@
+## [1.0.20261229180000] - 2026-12-29 18:00:00
+
+### ADD
+
+- 新增 **V2Ray / Loon / Quantumult X 订阅**：订阅地址加 `&target=v2ray|loon|qx`（或按 UA 自动识别）。V2Ray 与 Loon 下发纯 WireGuard 节点；QX 不支持 WireGuard，只下发链式 SOCKS5 / HTTP(S) 代理。
+- 新增 **节点国旗 + 中文国家名**：WARP 节点名改为 `🇺🇸 美国-AmneziaWG-1` 形式；国家按订阅请求落地的 Cloudflare 机房判断，可用环境变量 `WARP_REGION` 固定。香港 / 澳门 / 台湾使用简称。
+
 ## [1.0.20261229034223] - 2026-12-29 03:42:23
 
 ### Debug

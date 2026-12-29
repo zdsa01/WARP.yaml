@@ -1,4 +1,4 @@
-const Version = '1.0', Build = '2026-12-29 03:42:23';
+const Version = '1.0', Build = '2026-12-29 18:00:00';
 /* =============================================================================
  * WARP订阅管理面板 — WARP -> mihomo 订阅生成（Cloudflare Workers / Pages 单文件后端）
  *
@@ -37,7 +37,8 @@ const Version = '1.0', Build = '2026-12-29 03:42:23';
  *   GET  /api/chain           列出全部链式落地节点
  *   POST /api/chain           添加链式落地节点（携带有效 verifyToken 免重复验证，否则一律由后端重新验证后写入 KV）
  *   DELETE /api/chain?id=...  删除指定 id 的链式落地节点
- *   GET  /sub?token=...       订阅配置（按 UA 分流：UA 含 shadowrocket 返回小火箭订阅，
+ *   GET  /sub?token=...       订阅配置（可加 &target=clash|shadowrocket|v2ray|loon|qx 强制指定格式；
+ *                             未指定时按 UA 分流：shadowrocket / v2rayN·v2rayNG·Xray / Loon / Quantumult X，
  *                             其余返回 mihomo YAML；YAML 会附带 VPN Gate OpenVPN 落地节点，见第 8.2 节；
  *                             来源 IP 为 IPv6 时额外追加各协议 ipv6s 字段的补充节点（端口复用 ports），否则保持 IPv4 输出不变）
  *   GET  /stats               公开统计（免鉴权、不读 KV；别名 /api/stats）：实时拉取 admin/ips.json 后
@@ -1385,6 +1386,61 @@ const PROTOCOL_H2 = "MASQUE_H2";
 const PROTOCOL_H3 = "MASQUE_H3";
 /** 协议固定顺序：决定节点块顺序与节点名顺序。 */
 const PROTOCOL_ORDER = [PROTOCOL_AWG, PROTOCOL_H2, PROTOCOL_H3];
+/** 纯 WireGuard 协议标签（V2Ray / Loon 订阅用：这两类客户端不支持 AmneziaWG 混淆与 MASQUE）。 */
+const PROTOCOL_WG = "WireGuard";
+
+/* ---- WARP 节点「国旗 + 中文国家名」前缀 ----
+ * WARP 端点是 Cloudflare anycast，出口国家取决于客户端落到哪个 Cloudflare 机房（colo），
+ * 不是端点 IP 本身决定的。因此：
+ *   1) 环境变量 WARP_REGION（两位国家代码，如 US / JP / SG / HK）优先，手动固定；
+ *   2) 未配置时取「拉订阅这次请求」落地的 Cloudflare 机房（request.cf.colo）所在国家，
+ *      多数情况下与该网络访问 WARP 时落地的机房一致（客户端经 WARP 更新订阅时更准确）；
+ *   3) 都拿不到时回退 US。
+ * 机房 → 国家表按国家分组压缩：每组 `CC:` 后跟若干 3 字母 IATA 代码（数据来源：Cloudflare 公开 colo 列表）。 */
+const WARP_COLO_CC_TABLE = "AE:DXB AL:TIA AM:EVN AO:LAD AR:COREZENQN AT:VIE AU:ADLBNECBRHBAMELPERSYD AZ:GYDLLK BB:BGI BD:CGPDAC BE:BRU BF:OUA BG:SOF BH:BAH BN:BWN BO:LPB BR:ARUBELBSBCAWCFCCGBCNFCWBFLNFORGIGGRUGYNJDOJOIMAONVTPMWPOAQWJRAORECSJKSJPSODSSAUDIVCPVIXXAP BT:PBH BW:GBE BY:MSQ CA:YHZYULYVRYWGYXEYYCYYZ CD:FIH CH:GVAZRH CI:ABJASK CL:ARISCL CM:DLA CN:ACXAVACANCGDCGOCKGCSXCTUCZXDLCFOCFUOHAKHGHHYNJXGKHNKMGKWELHWLYAPKXSHASJWSZXTAOTENTNATYNWUHXFNXIY CO:BAQBOGCLOMDE CR:SJO CY:LCA CZ:PRG DE:DUSFRAHAMMUCSTRTXL DJ:JIB DK:CPH DO:SDQSTI DZ:AAEALGCZLORN EC:GYEUIO EE:TLL EG:CAI ES:BCNMAD ET:ADD FI:HEL FJ:SUV FR:BODCDGLYSMRS GB:LHRMAN GD:GND GE:TBS GH:ACC GR:ATHSKG GT:GUA GU:GUM GY:GEO HK:HKG HN:SAPTGU HR:ZAG HU:BUD ID:CGKDPSJOGMLG IE:DUB IL:HFATLV IN:AGRAIPAMDBBIBDQBLRBOMCCUCJBCNNCOKDEDDELHYDIXCJAIJRGKNULUHMAANAGPATPNQTEZUDR IQ:BGWBSREBLISUNJFXNH IS:KEF IT:FCOMXPPMO JM:KIN JO:AMM JP:FUKKIXNRTOKA KE:MBANBO KG:FRU KH:PNH KR:ICN KW:KWI KZ:AKXALANQZ LA:VTE LB:BEY LK:CMB LT:VNO LU:LUX LV:RIX MD:KIV MG:TNR MK:SKP MN:ULN MO:MFM MT:MLA MU:MRU MV:MLE MW:LLW MX:GDLMEXMTYQRO MY:JHBKCHKUL MZ:MPM NA:WDH NC:NOU NG:LOS NL:AMS NO:OSL NP:KTM NZ:AKLCHCWLG OM:MCT PA:PTY PE:LIM PF:PPT PH:CEBCGYCRKMNL PK:ISBKHILHE PL:WAWWRO PR:SJU PS:ZDM PT:LIS PY:ASU QA:DOH RE:RUN RO:OTP RS:BEG RU:DMELED RW:KGL SA:DMMJEDRUH SE:ARNGOT SG:SIN SI:LJU SK:BTS SN:DKR SR:PBM TH:BKKCNXURT TJ:DYU TN:TUN TR:ADBIST TT:POS TW:KHHTPE TZ:DAR UA:KBP UG:EBB US:ABQANCATLAUSBGRBNABOSCLECLTCMHCVGDENDFWDTWEWRFSDHNLIADIAHINDJAXLASLAXMCIMEMMIAMSPOKCOMAORDORFPDXPHLPHXPITRDURICSANSATSEASFOSJCSLCSMFSTLTLHTPA VN:DADHANSGN ZA:CPTDURJNB ZM:LUN ZW:HRE XK:PRN";
+const WARP_REGION_FALLBACK = "US";
+/** @type {Map<string, string>|null} */
+let warpColoCcMap = null;
+function warpColoCountry(colo) {
+    if (!warpColoCcMap) {
+        warpColoCcMap = new Map();
+        for (const group of WARP_COLO_CC_TABLE.split(" ")) {
+            const [cc, codes] = group.split(":");
+            if (!cc || !codes) continue;
+            for (let i = 0; i + 3 <= codes.length; i += 3) warpColoCcMap.set(codes.slice(i, i + 3), cc);
+        }
+    }
+    const key = String(colo || "").trim().toUpperCase();
+    return warpColoCcMap.get(key) || "";
+}
+
+/**
+ * 算出本次订阅 WARP 节点名的前缀：`<国旗> <中文国家名>`（如 `🇺🇸 美国`、`🇯🇵 日本`）。
+ * @param {object} env Worker 环境（WARP_REGION 可选）
+ * @param {Request} [request] 订阅请求（读 request.cf.colo）
+ * @returns {string}
+ */
+function resolveWarpRegionPrefix(env, request) {
+    let cc = String((env && env.WARP_REGION) || "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc)) {
+        const colo = request && request.cf && request.cf.colo;
+        cc = warpColoCountry(colo) || WARP_REGION_FALLBACK;
+    }
+    const country = resolveVpnGateCountry(normalizeVpnGateCountryCode(cc), "");
+    return `${country.flag} ${country.name}`;
+}
+
+/**
+ * WARP 节点名：有前缀时 `<国旗> <国名>-<协议>-<序号>`（如 `🇺🇸 美国-AmneziaWG-1`），无前缀时保持旧名 `<协议>-<序号>`。
+ * @param {string} prefix resolveWarpRegionPrefix 的结果（可空）
+ * @param {string} protocol 协议标签
+ * @param {number} index 从 1 开始的序号
+ * @returns {string}
+ */
+function warpNodeBaseName(prefix, protocol, index) {
+    const head = typeof prefix === "string" && prefix.trim() ? `${prefix.trim()}-` : "";
+    return `${head}${protocol}-${index}`;
+}
 /** 端口合法区间（含两端）。 */
 const PORT_MIN = 1;
 const PORT_MAX = 65535;
@@ -2604,7 +2660,7 @@ function renderProxy(protocol, wg, masque, endpoint, name) {
  * @returns {{proxies: string, nodeNames: string[]}}
  *          proxies 首字符为 "\n"；nodeNames 顺序与 proxies 中的节点顺序一致。
  */
-function 生成proxies(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false) {
+function 生成proxies(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false, namePrefix = "") {
     const used = new Set();
     const nodeNames = [];
     const blocks = [];
@@ -2612,7 +2668,7 @@ function 生成proxies(wg, masque, endpoints = CFG.endpoints, includeIpv6 = fals
     for (const protocol of PROTOCOL_ORDER) {
         // 每协议独立展开（序号各自从 1 起）；IPv6 来源时同协议 IPv4 在前、IPv6 补充节点在后，序号连续
         expandEndpoints(protocol, masque, endpoints, includeIpv6).forEach((endpoint, index) => {
-            const baseName = `${protocol}-${index + 1}`;
+            const baseName = warpNodeBaseName(namePrefix, protocol, index + 1);
             const name = uniqueNodeName(used, baseName);
             nodeNames.push(name);
             blocks.push(renderProxy(protocol, wg, masque, endpoint, name));
@@ -2867,8 +2923,8 @@ function renderMihomoConfig(template, {
  *        「🏠 落地选择」里的相对顺序）；省略/空数组时输出与改动前保持等价
  * @returns {string} 可被 mihomo 直接加载的完整 YAML（确定性输出，无时间戳）
  */
-function 生成完整配置(wg, masque, vpnGateNodes = [], endpoints = CFG.endpoints, includeIpv6 = false, chainNodes = []) {
-    const { proxies, nodeNames } = 生成proxies(wg, masque, endpoints, includeIpv6);
+function 生成完整配置(wg, masque, vpnGateNodes = [], endpoints = CFG.endpoints, includeIpv6 = false, chainNodes = [], namePrefix = "") {
+    const { proxies, nodeNames } = 生成proxies(wg, masque, endpoints, includeIpv6, namePrefix);
     const gate = Array.isArray(vpnGateNodes) ? vpnGateNodes : [];
     // 每个落地节点块自带前导 "\n"；用 "\n" 连接后相邻两块之间恰好是 1 个空行
     const vpnGateProxies = gate.map(renderVpnGateProxy).join("\n");
@@ -3045,13 +3101,13 @@ function shadowrocketMasqueLink(dev, endpoint, name, network) {
  * @param {boolean} [includeIpv6] 是否为 IPv6 来源请求（为 true 时追加各协议 ipv6s 补充节点）
  * @returns {string[]} 链接数组，顺序与 mihomo 订阅里的节点顺序一致
  */
-function 生成Shadowrocket链接(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false) {
+function 生成Shadowrocket链接(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false, namePrefix = "") {
     const used = new Set();
     const links = [];
 
     for (const protocol of PROTOCOL_ORDER) {
         expandEndpoints(protocol, masque, endpoints, includeIpv6).forEach((endpoint, index) => {
-            const name = uniqueNodeName(used, `${protocol}-${index + 1}`);
+            const name = uniqueNodeName(used, warpNodeBaseName(namePrefix, protocol, index + 1));
             if (protocol === PROTOCOL_AWG) {
                 links.push(shadowrocketWgLink(wg, endpoint, name));
             } else {
@@ -3073,10 +3129,184 @@ function 生成Shadowrocket链接(wg, masque, endpoints = CFG.endpoints, include
  * @param {boolean} [includeIpv6] 是否为 IPv6 来源请求（为 true 时追加各协议 ipv6s 补充节点）
  * @returns {string} Base64 订阅正文（UTF-8 安全）
  */
-function 生成Shadowrocket订阅(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false) {
-    const links = 生成Shadowrocket链接(wg, masque, endpoints, includeIpv6);
+function 生成Shadowrocket订阅(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false, namePrefix = "") {
+    const links = 生成Shadowrocket链接(wg, masque, endpoints, includeIpv6, namePrefix);
     if (!links.length) throw new Error("shadowrocket subscription is empty");
     return b64(te.encode(links.join("\n")));
+}
+
+/* ---------------------------------------------------------------------------
+ * 8.1.1 V2Ray（v2rayN / v2rayNG / Xray 系）、Loon、Quantumult X 订阅
+ *
+ * 客户端能力差异（决定能下发什么）：
+ *   - V2Ray 系（Xray 内核）：支持标准 WireGuard 出站与 wireguard:// 分享链接，支持 reserved；
+ *     不支持 AmneziaWG 混淆参数，也不支持 MASQUE。→ 只下发纯 WireGuard 节点（端点与 AmneziaWG 相同）。
+ *   - Loon：原生支持 WireGuard（含 reserved），不支持 AmneziaWG 混淆与 MASQUE。→ 同上，Loon 原生节点行。
+ *   - Quantumult X：不支持 WireGuard / MASQUE / OpenVPN（只有 SS / SSR / VMess / VLESS / Trojan / HTTP(S) / SOCKS5），
+ *     WARP 节点在 QX 上无法运行。→ 只下发链式管理里的 SOCKS5 / HTTP(S) 代理（直连使用，不经 WARP 前置）。
+ *   - VPN Gate（OpenVPN）落地节点三者都不支持，一律不下发。
+ * 纯 WireGuard 连 WARP 在国内部分网络会被识别 / 限速，那是没有 AmneziaWG 混淆的代价；能用 mihomo / 小火箭时优先用它们。
+ * ------------------------------------------------------------------------- */
+
+/**
+ * 展开纯 WireGuard 节点（复用 AmneziaWG 的端点配置），返回 [{name, endpoint}]。
+ * @param {object} masque MASQUE 设备记录（expandEndpoints 需要）
+ * @param {object} endpoints 端点配置
+ * @param {boolean} includeIpv6 是否追加 IPv6 端点
+ * @param {string} namePrefix 国旗 + 国名前缀
+ */
+function plainWgEntries(masque, endpoints, includeIpv6, namePrefix) {
+    const used = new Set();
+    return expandEndpoints(PROTOCOL_AWG, masque, endpoints, includeIpv6).map((endpoint, index) => ({
+        name: uniqueNodeName(used, warpNodeBaseName(namePrefix, PROTOCOL_WG, index + 1)),
+        endpoint,
+    }));
+}
+
+/** WireGuard 隧道地址列表（带掩码）：IPv4 固定 172.16.0.2/32，开启 IPv6 时追加设备 v6/128。 */
+function plainWgAddresses(dev) {
+    const list = [`${SR_TUNNEL_IP}/32`];
+    if (CFG.enableIpv6 && dev && dev.addressV6) list.push(withMask(String(dev.addressV6).split("/")[0], "/128"));
+    return list;
+}
+
+/**
+ * 一条 v2rayN / v2rayNG / Xray 风格的 wireguard:// 链接：
+ * wireguard://<私钥>@host:port?publickey=..&reserved=a,b,c&address=172.16.0.2/32&mtu=1280#名称
+ */
+function v2rayWgLink(dev, endpoint, name) {
+    assertWgPrivateKey(dev.privateKey);
+    const fallback = defaultEndpoint(PROTOCOL_AWG, undefined);
+    const target = parseEndpoint(endpoint, fallback.port, fallback);
+    const query = [
+        `publickey=${encodeURIComponent(dev.serverPublicKey || WG_SERVER_PUBLIC_KEY)}`,
+        `reserved=${wgReserved(dev).join(",")}`,
+        `address=${encodeURIComponent(plainWgAddresses(dev).join(","))}`,
+        `mtu=${CFG.mtu}`,
+    ];
+    return `wireguard://${encodeURIComponent(dev.privateKey)}@${srHostPort(target)}?${query.join("&")}#${encodeURIComponent(String(name))}`;
+}
+
+/** V2Ray 订阅正文：每行一条 wireguard:// 链接，整体标准 Base64。 */
+function 生成V2Ray订阅(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false, namePrefix = "") {
+    const links = plainWgEntries(masque, endpoints, includeIpv6, namePrefix)
+        .map(({ name, endpoint }) => v2rayWgLink(wg, endpoint, name));
+    if (!links.length) throw new Error("v2ray subscription is empty");
+    return b64(te.encode(links.join("\n")));
+}
+
+/** Loon 节点名不能含 `=` 与英文逗号（会破坏单行语法），替换成全角。 */
+function loonSafeName(name) {
+    return String(name).replace(/=/g, "＝").replace(/,/g, "，").replace(/[\r\n]+/g, " ").trim();
+}
+
+/**
+ * 一行 Loon 原生 WireGuard 节点：
+ * 名称 = WireGuard,interface-ip=172.16.0.2,private-key="..",mtu=1280,dns=1.1.1.1,keepalive=25,
+ *        peers=[{public-key="..",reserved=[a,b,c],allowed-ips="0.0.0.0/0",endpoint=host:port}],udp=true
+ */
+function loonWgLine(dev, endpoint, name) {
+    assertWgPrivateKey(dev.privateKey);
+    const fallback = defaultEndpoint(PROTOCOL_AWG, undefined);
+    const target = parseEndpoint(endpoint, fallback.port, fallback);
+    const v6 = CFG.enableIpv6 && dev.addressV6 ? String(dev.addressV6).split("/")[0].trim() : "";
+    const dns4 = CFG.dns.find((d) => !String(d).includes(":")) || "1.1.1.1";
+    const parts = [
+        "WireGuard",
+        `interface-ip=${SR_TUNNEL_IP}`,
+    ];
+    if (v6) parts.push(`interface-ipv6=${v6}`);
+    parts.push(`private-key="${dev.privateKey}"`);
+    parts.push(`mtu=${CFG.mtu}`);
+    parts.push(`dns=${dns4}`);
+    parts.push(`keepalive=${SR_KEEPALIVE}`);
+    const allowed = v6 ? "0.0.0.0/0,::/0" : "0.0.0.0/0";
+    parts.push(`peers=[{public-key="${dev.serverPublicKey || WG_SERVER_PUBLIC_KEY}",reserved=[${wgReserved(dev).join(",")}],allowed-ips="${allowed}",endpoint=${srHostPort(target)}}]`);
+    parts.push("udp=true");
+    return `${loonSafeName(name)} = ${parts.join(",")}`;
+}
+
+/** Loon 订阅正文（明文，每行一个 Loon 原生节点；# 开头为注释，Loon 会忽略）。 */
+function 生成Loon订阅(wg, masque, endpoints = CFG.endpoints, includeIpv6 = false, namePrefix = "") {
+    const lines = plainWgEntries(masque, endpoints, includeIpv6, namePrefix)
+        .map(({ name, endpoint }) => loonWgLine(wg, endpoint, name));
+    if (!lines.length) throw new Error("loon subscription is empty");
+    return ["# Warp.yaml · Loon 订阅（纯 WireGuard；Loon 不支持 AmneziaWG 混淆与 MASQUE）", ...lines].join("\n") + "\n";
+}
+
+/** QX 的 tag / 参数值不能含英文逗号。 */
+function qxSafeValue(value) {
+    return String(value === null || value === undefined ? "" : value).replace(/,/g, "，").replace(/[\r\n]+/g, " ").trim();
+}
+
+/** 一行 Quantumult X 节点（socks5 / http / https）。 */
+function qxChainLine(node) {
+    const host = normalizeEndpointHost(node.host);
+    const hostPort = `${host.includes(":") ? `[${host}]` : host}:${node.port}`;
+    const auth = node.username && node.password
+        ? [`username=${qxSafeValue(node.username)}`, `password=${qxSafeValue(node.password)}`]
+        : [];
+    if (node.protocol === "socks5") {
+        return [`socks5=${hostPort}`, ...auth, "fast-open=false", "udp-relay=false", `tag=${qxSafeValue(node.name)}`].join(", ");
+    }
+    const tls = node.protocol === "https"
+        ? ["over-tls=true", "tls-verification=false"]
+        : ["over-tls=false"];
+    return [`http=${hostPort}`, ...auth, ...tls, "fast-open=false", "udp-relay=false", `tag=${qxSafeValue(node.name)}`].join(", ");
+}
+
+/**
+ * Quantumult X 订阅正文。QX 不支持 WireGuard / MASQUE / OpenVPN，WARP 节点无法下发；
+ * 只输出链式管理里的 SOCKS5 / HTTP(S) 代理（直连使用，不经 WARP 前置）。没有链式节点时只返回说明注释。
+ */
+function 生成QX订阅(chainNodes = []) {
+    const chain = Array.isArray(chainNodes)
+        ? chainNodes.map(normalizeChainNode).filter((node) => node !== null)
+        : [];
+    const lines = [
+        "# Warp.yaml · Quantumult X 订阅",
+        "# Quantumult X 不支持 WireGuard / AmneziaWG / MASQUE / OpenVPN，WARP 与 VPN Gate 节点无法在 QX 中使用。",
+        "# 下方仅为「链式管理」中的 SOCKS5 / HTTP(S) 代理（在 QX 中为直连，不经 WARP 前置）。",
+        ...chain.map(qxChainLine),
+    ];
+    return lines.join("\n") + "\n";
+}
+
+/** 订阅格式标识。 */
+const SUB_TARGET_CLASH = "clash";
+const SUB_TARGET_SR = "shadowrocket";
+const SUB_TARGET_V2RAY = "v2ray";
+const SUB_TARGET_LOON = "loon";
+const SUB_TARGET_QX = "qx";
+const SUB_TARGET_ALIASES = Object.freeze({
+    clash: SUB_TARGET_CLASH, mihomo: SUB_TARGET_CLASH, meta: SUB_TARGET_CLASH, yaml: SUB_TARGET_CLASH,
+    shadowrocket: SUB_TARGET_SR, sr: SUB_TARGET_SR,
+    v2ray: SUB_TARGET_V2RAY, v2rayn: SUB_TARGET_V2RAY, v2rayng: SUB_TARGET_V2RAY, xray: SUB_TARGET_V2RAY, base64: SUB_TARGET_V2RAY,
+    loon: SUB_TARGET_LOON,
+    qx: SUB_TARGET_QX, quanx: SUB_TARGET_QX, quantumultx: SUB_TARGET_QX, "quantumult-x": SUB_TARGET_QX,
+});
+
+/**
+ * 决定订阅格式：URL 参数 target（或 flag / client）优先，其次按 UA 识别，最后默认 mihomo YAML。
+ * @param {URL} url 请求 URL
+ * @param {string} ua User-Agent
+ * @returns {string} SUB_TARGET_*
+ */
+function resolveSubTarget(url, ua) {
+    for (const key of ["target", "flag", "client"]) {
+        const raw = url.searchParams.get(key);
+        if (!raw) continue;
+        const hit = SUB_TARGET_ALIASES[raw.trim().toLowerCase()];
+        if (hit) return hit;
+    }
+    const text = String(ua === null || ua === undefined ? "" : ua).toLowerCase();
+    if (text.includes("shadowrocket")) return SUB_TARGET_SR;
+    if (text.includes("quantumult")) return SUB_TARGET_QX;
+    if (/\bloon\b|^loon/.test(text)) return SUB_TARGET_LOON;
+    // Clash 系（mihomo / clash-verge / clash meta / stash / FlClash 等）显式走 YAML，避免被下面的宽松匹配误判
+    if (/clash|mihomo|meta|stash|verge|karing|nekobox|sing-box/.test(text)) return SUB_TARGET_CLASH;
+    if (/v2rayn|v2rayng|v2rayu|v2box|xray|v2ray/.test(text)) return SUB_TARGET_V2RAY;
+    return SUB_TARGET_CLASH;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3496,6 +3726,8 @@ function vpnGateFlagEmoji(countryCode) {
     );
 }
 
+/** 节点名用的简短中文地区名（Intl 给出的「中国香港特别行政区」等太长，节点列表里不好看）。 */
+const REGION_SHORT_NAMES = Object.freeze({ HK: "香港", MO: "澳门", TW: "台湾", XK: "科索沃" });
 /** Intl.DisplayNames("zh-Hans", {type:"region"}) 惰性实例：undefined=未初始化，null=环境不可用。 */
 let vpnGateRegionDisplayNames;
 /**
@@ -3546,6 +3778,7 @@ function resolveVpnGateCountry(cc, countryLong) {
                 localized = "";
             }
         }
+        if (REGION_SHORT_NAMES[cc]) localized = REGION_SHORT_NAMES[cc];
         if (localized && localized !== cc && localized !== "未知地区") {
             return { cc, flag: vpnGateFlagEmoji(cc), name: localized };
         }
@@ -4703,7 +4936,7 @@ function isIpv6Request(request) {
     return isIpv6Address(requestClientIp(request));
 }
 
-async function handleSub(env, url, ua, includeIpv6 = false) {
+async function handleSub(env, url, ua, includeIpv6 = false, request = null) {
     if (!env || !env.KV) return subNotFound();
     // 必须先出现非空的 token 参数，才允许读取 KV，避免被爬虫爆破 KV 空间
     if (!url.searchParams.has("token")) return subNotFound();
@@ -4717,33 +4950,43 @@ async function handleSub(env, url, ua, includeIpv6 = false) {
     const masque = await kvJson(env, KV_MASQUE);
     if (!wg || !masque) return subNotFound();
 
-    // UA 分流：小火箭返回 wg:// / masque:// 链接的 Base64 列表；其余一律 mihomo YAML
-    const shadowrocket = isShadowrocketUa(ua);
+    // 格式：URL 参数 target= 优先，其次按 UA 识别（见 resolveSubTarget）
+    const target = resolveSubTarget(url, ua);
+    // WARP 节点名前缀：国旗 + 中文国家名（见 resolveWarpRegionPrefix）
+    const namePrefix = resolveWarpRegionPrefix(env, request);
     let body = "";
     try {
-        if (shadowrocket) {
-            // 小火箭订阅不含落地节点：不请求 VPN Gate、也不读 / 不写 vpngate:pool:v2，
-            // 但同样实时拉一次 admin/ips.json 决定节点端点
+        if (target === SUB_TARGET_SR) {
+            // 小火箭订阅不含落地节点：不请求 VPN Gate、也不读 / 不写 vpngate:pool:v2
             const endpoints = await resolveEndpoints(env, ua);
-            body = 生成Shadowrocket订阅(wg, masque, endpoints, includeIpv6);
+            body = 生成Shadowrocket订阅(wg, masque, endpoints, includeIpv6, namePrefix);
+        } else if (target === SUB_TARGET_V2RAY) {
+            const endpoints = await resolveEndpoints(env, ua);
+            body = 生成V2Ray订阅(wg, masque, endpoints, includeIpv6, namePrefix);
+        } else if (target === SUB_TARGET_LOON) {
+            const endpoints = await resolveEndpoints(env, ua);
+            body = 生成Loon订阅(wg, masque, endpoints, includeIpv6, namePrefix);
+        } else if (target === SUB_TARGET_QX) {
+            body = 生成QX订阅(await readChainNodes(env));
         } else {
             // YAML 订阅：并行取 VPN Gate 落地节点（库存 + 上游最新版合并）、在线端点配置与
-            // 链式落地节点（直读 KV）。三者都永不抛错：落地节点为空时「🏠 落地选择」只剩
-            // ["🚀 节点选择"]；resolveEndpoints 失败时回退内置 CFG.endpoints；链式节点读失败
-            // 按空列表处理。订阅照常 200。
+            // 链式落地节点（直读 KV）。三者都永不抛错。
             const [vpnGateNodes, endpoints, chainNodes] = await Promise.all([
                 loadVPNGatePool(env),
                 resolveEndpoints(env, ua),
                 readChainNodes(env),
             ]);
-            body = 生成完整配置(wg, masque, vpnGateNodes, endpoints, includeIpv6, chainNodes);
+            body = 生成完整配置(wg, masque, vpnGateNodes, endpoints, includeIpv6, chainNodes, namePrefix);
         }
     } catch {
         // 凭证损坏同样不给提示，避免暴露内部状态
         return subNotFound();
     }
-    if (shadowrocket) {
-        return new Response(body, { status: 200, headers: TEXT_HEADERS });
+    if (target !== SUB_TARGET_CLASH) {
+        return new Response(body, {
+            status: 200,
+            headers: { ...TEXT_HEADERS, "profile-update-interval": "24" },
+        });
     }
     return new Response(body, {
         status: 200,
@@ -4828,9 +5071,9 @@ function escapeRegExpText(text) {
     return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** WARP 节点名形态：<协议标签>-<序号>（uniqueNodeName 冲突时还会追加 -2 / -3 ...）。 */
+/** WARP 节点名形态：[<国旗> <国名>-]<协议标签>-<序号>（uniqueNodeName 冲突时还会追加 -2 / -3 ...）。 */
 const CHAIN_WARP_NAME_RE = new RegExp(
-    "^(?:" + [PROTOCOL_AWG, PROTOCOL_H2, PROTOCOL_H3].map(escapeRegExpText).join("|") + ")(?:-\\d+)+$"
+    "(?:^|-)(?:" + [PROTOCOL_AWG, PROTOCOL_H2, PROTOCOL_H3, PROTOCOL_WG].map(escapeRegExpText).join("|") + ")(?:-\\d+)+$"
 );
 
 /** VPN Gate 落地节点名形态：以 -住宅-<n> / -机房-<n> 结尾。 */
@@ -7403,7 +7646,7 @@ export default {
             /* ---- 订阅：唯一免鉴权但需要 token ---- */
             if (pathname === "/sub") {
                 if (method !== "GET" && method !== "HEAD") return subNotFound();
-                return await handleSub(env, url, ua, isIpv6Request(request));
+                return await handleSub(env, url, ua, isIpv6Request(request), request);
             }
 
             /* ---- 公开统计：免鉴权、不读 KV（必须排在 /api 前缀鉴权块之前） ---- */
