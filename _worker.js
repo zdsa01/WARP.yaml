@@ -1,4 +1,4 @@
-const Version = '1.0', Build = '2026-12-29 18:00:00';
+const Version = '1.0', Build = '2026-12-30 10:30:00';
 /* =============================================================================
  * WARP订阅管理面板 — WARP -> mihomo 订阅生成（Cloudflare Workers / Pages 单文件后端）
  *
@@ -18,6 +18,9 @@ const Version = '1.0', Build = '2026-12-29 18:00:00';
  *   ADMIN            必需，管理员密码明文（一切鉴权的根基）
  *   KV               必需，KV 命名空间
  *   ADMIN_RAW_BASE   可选，管理页静态资源源地址
+ *   TOKEN            可选，固定订阅 token（别名 SUB_TOKEN）。设置后 /sub 只认它，面板里的「重置链接」不再生效，
+ *                    要换 token 就改这个变量；只允许字母、数字和 - _ . ~，长度 4-128
+ *   WARP_REGION      可选，WARP 节点名里的国家（两位代码，如 US / JP），不填按 Cloudflare 机房自动判断
  *   KV_CACHE_TTL     可选，KV 内存缓存 TTL（单位：秒，默认 300 即 5 分钟，上限同样为 300）；
  *                    配置值超出上限会被截断为 300 秒；0 或负数关闭缓存，非法值回退默认，
  *                    读写全部直连 KV（见第 3.1 节）。缓存只覆盖 WARP 凭证
@@ -587,6 +590,14 @@ function sessionCookie(value, maxAge) {
 
 /* ------------------------------ 5. 订阅 token ------------------------------ */
 
+/** 环境变量固定的订阅 token（TOKEN / SUB_TOKEN）；未设置或格式非法时返回空串（回退 KV 自动 token）。 */
+const FIXED_SUB_TOKEN_RE = /^[A-Za-z0-9._~-]{4,128}$/;
+function fixedSubToken(env) {
+    const raw = env ? (env.TOKEN || env.SUB_TOKEN || "") : "";
+    const token = String(raw).trim();
+    return FIXED_SUB_TOKEN_RE.test(token) ? token : "";
+}
+
 function newSubToken(env, host, ua) {
     // 严格规则：md5(md5(ADMIN + host + ua) + String(Date.now()))
     return deriveSubToken(env, host, ua, Date.now());
@@ -634,6 +645,8 @@ async function readSubTokenRecord(env) {
 
 /** 读取订阅 token；缺失（或值损坏）时按规则生成并写入 KV（幂等）。 */
 async function ensureSubToken(env, host, ua) {
+    const fixed = fixedSubToken(env);
+    if (fixed) return fixed;
     const previous = await readSubTokenRecord(env);
     if (previous.token) return previous.token;
     const next = uniqueSubToken(env, host, ua, previous);
@@ -650,6 +663,8 @@ async function ensureSubToken(env, host, ua) {
  * @returns {Promise<string>}
  */
 async function readSubToken(env) {
+    const fixed = fixedSubToken(env);
+    if (fixed) return fixed;
     const obj = await kvReadJsonDirect(env, KV_SUB_TOKEN);
     if (!obj) return "";
     return typeof obj.token === "string" ? obj.token : "";
@@ -4872,6 +4887,7 @@ async function handleStatus(env, url, host, ua) {
         rawBase: rawBase(env),
         subTokenMasked: masked,
         subUrlMasked: `${url.origin}/sub?token=${masked}`,
+        subTokenFixed: !!fixedSubToken(env),
         wg: wgSummary(wg),
         masque: masqueSummary(masque),
     });
@@ -4883,6 +4899,9 @@ async function handleSubToken(env, url, host, ua) {
 }
 
 async function handleSubTokenReset(env, url, host, ua) {
+    if (fixedSubToken(env)) {
+        return json({ ok: false, error: "订阅 token 已由环境变量 TOKEN 固定，要更换请修改 TOKEN 变量后重新部署" }, 409);
+    }
     // 先取当前记录，确保新 token 与旧值不同（同一毫秒内连续重置也成立）
     // readSubTokenRecord 直读 KV（token 不在内存缓存白名单），这里的 kvPutJson 也不需要
     // 失效任何缓存：别的 isolate 下一次 /sub 直读 KV 就会拿到新 token，旧 token 立刻失效。

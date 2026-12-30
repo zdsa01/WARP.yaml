@@ -17,3 +17,9 @@
 
 # 管理员密码（必填）。登录管理面板时输入它；未配置时所有 /api 接口返回 503 未配置 ADMIN。
 ADMIN=
+
+# WARP 节点名显示的国家（可选，两位国家代码，如 US / JP / SG / HK）。不填则按订阅请求落地的 Cloudflare 机房自动判断。
+# WARP_REGION=
+
+# 固定订阅 token（可选，字母数字和 - _ . ~，4-128 位）。设置后订阅地址固定为 /sub?token=<TOKEN>。
+# TOKEN=
